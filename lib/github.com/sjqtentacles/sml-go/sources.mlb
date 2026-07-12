@@ -1,0 +1,12 @@
+(* Source files for the sml-go library, in dependency order. Pulls in the
+   vendored sml-prng sources (SplitMix64 drives the Zobrist table and the
+   seeded genmove). *)
+
+$(SML_LIB)/basis/basis.mlb
+
+../sml-prng/prng.mlb
+
+board.sml
+zobrist.sml
+go.sig
+go.sml
