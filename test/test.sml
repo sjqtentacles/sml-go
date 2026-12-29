@@ -99,7 +99,8 @@ struct
       val () = checkInt "no black stones remain" (0, G.stonesOf (G.board mg2) B)
 
       (* ===================================================================
-         Suicide is illegal (Tromp-Taylor). White surrounds empty (2,2) on all
+         Suicide is illegal (here in general; under Tromp-Taylor this
+         single-stone case is illegal too, as it repeats the position). White surrounds empty (2,2) on all
          four sides; Black playing (2,2) captures nothing and would have 0
          liberties -> rejected, board unchanged.
          =================================================================== *)
@@ -311,6 +312,93 @@ struct
       val (r6, _) = G.Gtp.command e1 "showboard"
       val () = check "showboard returns a non-empty diagram"
                  (String.isPrefix "=" r6 andalso String.size r6 > 20)
+
+      (* ===================================================================
+         Board sizes: 1..25 (GTP's limit, 25 column letters without I).
+         =================================================================== *)
+      val () = section "Board sizes"
+      fun badSize f = (ignore (f ()); false) handle G.BadSize => true | _ => false
+      fun reply e line = #1 (G.Gtp.command e line)
+      val () = List.app
+        (fn n =>
+           let val s = Int.toString n in
+             check ("empty " ^ s ^ " raises BadSize") (badSize (fn () => G.empty n));
+             check ("newGame " ^ s ^ " raises BadSize")
+               (badSize (fn () => G.newGame n 0w1));
+             check ("newZobrist " ^ s ^ " raises BadSize")
+               (badSize (fn () => G.newZobrist n 0w1))
+           end)
+        [~1, 0, 26, 100000]
+      val () = checkInt "size 1 accepted" (1, G.size (G.empty 1))
+      val () = List.app
+        (fn s => checkString ("boardsize " ^ s ^ " refused")
+                   ("? unacceptable size", reply e1 ("boardsize " ^ s)))
+        ["-1", "0", "26", "9x", "99999999999", "x"]
+      val () = check "a refused boardsize leaves the board alone"
+                 (occupied (G.Gtp.board (#2 (G.Gtp.command e1 "boardsize 26"))) (3,3))
+      val e25 = #2 (G.Gtp.command e1 "boardsize 25")
+      val () = check "25x25 board prints all its columns"
+                 (String.isPrefix
+                    "= \n   A B C D E F G H J K L M N O P Q R S T U V W X Y Z\n"
+                    (reply e25 "showboard"))
+      val () = check "Z25 round-trips on 25x25"
+                 (G.parseVertex 25 "Z25" = SOME (G.Play (24,24))
+                  andalso G.showVertex 25 (G.Play (24,24)) = "Z25")
+      val () = check "U1 is still off a 19x19 board" (G.parseVertex 19 "U1" = NONE)
+
+      (* ===================================================================
+         Numbers in vertices and komi: digits only, never Overflow.
+         =================================================================== *)
+      val () = section "Strict numbers"
+      fun noVertex s = (G.parseVertex 9 s = NONE) handle _ => false
+      val () = check "A99999999999 is no vertex" (noVertex "A99999999999")
+      val () = check "A0 and A10 are off 9x9" (noVertex "A0" andalso noVertex "A10")
+      val () = checkString "play with a huge row number fails"
+                 ("? bad play", reply e1 "play b A99999999999")
+      (* komi alone decides an empty board, so final_score shows what was read *)
+      fun komi s =
+        let val (r, e) = G.Gtp.command e0 ("komi " ^ s)
+        in if r = "= " then reply e "final_score" else r end
+      val () = List.app
+        (fn (s, want) => checkString ("komi " ^ s) (want, komi s))
+        [ ("7", "= W+7"), ("7.", "= W+7"), ("7.0", "= W+7"), ("7.5", "= W+7.5"),
+          (".5", "= W+0.5"), ("-0.5", "= B+0.5"), ("-.5", "= B+0.5"),
+          ("-3", "= B+3"), ("0", "= 0"), ("9999", "= W+9999") ]
+      val () = List.app
+        (fn s => checkString ("komi " ^ s ^ " refused") ("? bad komi", komi s))
+        ["2000000000", "99999999999", "7x.5", "7x", "--5", "~5", "-", ".", "7.25"]
+
+      (* ===================================================================
+         Off-board points. (9,0) on 9x9 has the raw index of (0,1).
+         =================================================================== *)
+      val () = section "Off-board points"
+      val ob = G.board (mv g9 (B, (0,1)))
+      fun offBoard f = (ignore (f ()); false) handle G.OffBoard => true | _ => false
+      val () = List.app
+        (fn p as (c, r) =>
+           let val s = "(" ^ Int.toString c ^ "," ^ Int.toString r ^ ")" in
+             check ("onBoard " ^ s ^ " is false") (not (G.onBoard ob p));
+             check ("colorAt " ^ s) (offBoard (fn () => G.colorAt ob p));
+             check ("group " ^ s) (offBoard (fn () => G.group ob p));
+             check ("liberties " ^ s) (offBoard (fn () => G.liberties ob p));
+             check ("hashXor " ^ s) (offBoard (fn () => G.hashXor z9 p B 0w0))
+           end)
+        [(9,0), (~1,2), (0,9), (0,~1)]
+      val () = check "corners are on the board"
+                 (G.onBoard ob (0,0) andalso G.onBoard ob (8,8))
+      val () = check "playing off the board is still just illegal"
+                 (not (G.isLegal g9 B (9,0)))
+      val () = check "hashBoard with a larger zobrist raises BadSize"
+                 (badSize (fn () => G.hashBoard (G.newZobrist 19 0w1) ob))
+      val () = check "hashBoard with a smaller zobrist raises BadSize"
+                 (badSize (fn () => G.hashBoard z5 ob))
+
+      (* Documented difference from Tromp-Taylor: multi-stone suicide. *)
+      val () = section "Multi-stone suicide rejected"
+      val ms = seqn (G.newGame 5 0w1)
+                 [ (B,(0,0)),(W,(0,1)),(W,(1,1)),(W,(2,0)) ]
+      val () = check "two-stone suicide at (1,0) is illegal"
+                 (not (G.isLegal ms B (1,0)))
     in
       Harness.run ()
     end

@@ -31,14 +31,27 @@ struct
 
   type board = { size : int, cells : int vector }
 
+  exception BadSize     (* board size outside 1..maxSize, or sizes that differ *)
+  exception OffBoard    (* a point outside the board *)
+
+  (* 25 is GTP's limit: columns are the single letters A..Z without I. *)
+  val maxSize = 25
+  fun checkSize n = if n >= 1 andalso n <= maxSize then () else raise BadSize
+
   fun size ({ size = n, ... } : board) = n
 
   fun idx n (c, r) = r * n + c
 
   fun inBounds n (c, r) = c >= 0 andalso c < n andalso r >= 0 andalso r < n
 
-  (* raw cell code at an in-bounds point *)
-  fun codeAt ({ size = n, cells } : board) p = Vector.sub (cells, idx n p)
+  (* `idx`, but OffBoard for a point outside the board, whose raw index could
+     be that of another cell *)
+  fun checkedIdx n p = if inBounds n p then idx n p else raise OffBoard
+
+  fun onBoard (b : board) p = inBounds (size b) p
+
+  (* raw cell code; OffBoard outside the board *)
+  fun codeAt ({ size = n, cells } : board) p = Vector.sub (cells, checkedIdx n p)
 
   fun colorAt (b : board) p =
     case codeAt b p of
@@ -49,7 +62,8 @@ struct
   fun isEmptyPt (b : board) p = (codeAt b p = 0)
 
   fun empty n : board =
-    { size = n, cells = Vector.tabulate (n * n, fn _ => 0) }
+    ( checkSize n
+    ; { size = n, cells = Vector.tabulate (n * n, fn _ => 0) } )
 
   (* orthogonal in-bounds neighbours of a point *)
   fun neighbors n (c, r) =
@@ -66,10 +80,11 @@ struct
 
   (* The maximal connected same-colour group containing an occupied point p
      (flood fill over orthogonal neighbours of equal cell code). Returns [] if
-     p is empty. O(area) per call, which is ample for the sizes we test. *)
+     p is empty and raises OffBoard if p is off the board. O(area) per call,
+     which is ample for the sizes we test. *)
   fun group (b as { size = n, cells } : board) p =
     let
-      val code = Vector.sub (cells, idx n p)
+      val code = codeAt b p
     in
       if code = 0 then []
       else

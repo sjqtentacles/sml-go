@@ -1,8 +1,8 @@
 (* go.sml
 
-   Tromp-Taylor Go engine. Assembles the board primitives (GoBoard) and the
-   Zobrist hasher (GoZobrist) into the sealed public structure `Go :> GO`:
-   move legality (captures, suicide, positional superko), area scoring, a
+   Go engine (Tromp-Taylor rules, except that suicide is illegal). Assembles
+   the board primitives (GoBoard) and the Zobrist hasher (GoZobrist) into the
+   sealed public structure `Go :> GO`: move legality (captures, suicide, positional superko), area scoring, a
    seeded genmove, coordinate parsing/printing and a small GTP driver.
 
    Pure and deterministic: the only source of randomness is the vendored
@@ -181,7 +181,7 @@ struct
 
   (* ---- coordinates / display ---- *)
 
-  val letters = "ABCDEFGHJKLMNOPQRST"     (* GTP columns skip 'I' *)
+  val letters = "ABCDEFGHJKLMNOPQRSTUVWXYZ"   (* GTP columns skip 'I' *)
   fun colLetter c = String.sub (letters, c)
   fun letterCol ch =
     let
@@ -195,6 +195,11 @@ struct
   fun showVertex _ Pass = "pass"
     | showVertex _ (Play (c, r)) = String.str (colLetter c) ^ Int.toString (r + 1)
 
+  (* Digits only, at most 4 of them (so it fits any int); NONE otherwise. *)
+  fun parseNat s =
+    if s <> "" andalso String.size s <= 4 andalso CharVector.all Char.isDigit s
+    then Int.fromString s else NONE
+
   fun parseVertex n s =
     if String.map Char.toLower s = "pass" then SOME Pass
     else if String.size s < 2 then NONE
@@ -202,16 +207,11 @@ struct
       case letterCol (String.sub (s, 0)) of
           NONE => NONE
         | SOME c =>
-            let val rest = String.extract (s, 1, NONE) in
-              if rest = "" orelse not (List.all Char.isDigit (String.explode rest))
-              then NONE
-              else
-                case Int.fromString rest of
-                    SOME row =>
-                      if c < n andalso row >= 1 andalso row <= n
-                      then SOME (Play (c, row - 1)) else NONE
-                  | NONE => NONE
-            end
+            case parseNat (String.extract (s, 1, NONE)) of
+                SOME row =>
+                  if c < n andalso row >= 1 andalso row <= n
+                  then SOME (Play (c, row - 1)) else NONE
+              | NONE => NONE
 
   fun showBoard (b as { size = n, cells } : board) =
     let
@@ -250,18 +250,20 @@ struct
         | "white" => SOME White
         | _ => NONE
 
-    (* "7.5" -> 15, "7"/"7.0" -> 14, "-0.5" -> ~1 (all in half-points) *)
+    (* "7.5" -> 15, "7"/"7."/"7.0" -> 14, ".5" -> 1, "-0.5" -> ~1 (all in
+       half-points) *)
     fun parseKomi s =
       let
         val (sgn, s1) =
           if String.size s > 0 andalso String.sub (s, 0) = #"-"
           then (~1, String.extract (s, 1, NONE)) else (1, s)
-        fun whole w = case Int.fromString w of SOME v => SOME (2 * v) | NONE => NONE
+        fun whole w = Option.map (fn v => 2 * v) (parseNat w)
       in
         case String.fields (fn c => c = #".") s1 of
             [w] => Option.map (fn h => sgn * h) (whole w)
           | [w, "0"] => Option.map (fn h => sgn * h) (whole w)
           | [w, ""]  => Option.map (fn h => sgn * h) (whole w)
+          | ["", "5"] => SOME sgn
           | [w, "5"] => Option.map (fn h => sgn * (h + 1)) (whole w)
           | _ => NONE
       end
@@ -276,11 +278,12 @@ struct
         | cmd :: args =>
             (case (String.map Char.toLower cmd, args) of
                  ("boardsize", [nstr]) =>
-                   (case Int.fromString nstr of
+                   (case parseNat nstr of
                         SOME n =>
-                          ok ({ game = newGame n (#seed e), seed = #seed e,
-                                komi2 = #komi2 e }, "")
-                      | NONE => err (e, "bad size"))
+                          (ok ({ game = newGame n (#seed e), seed = #seed e,
+                                 komi2 = #komi2 e }, "")
+                           handle BadSize => err (e, "unacceptable size"))
+                      | NONE => err (e, "unacceptable size"))
                | ("clear_board", _) =>
                    ok ({ game = newGame (size (board e)) (#seed e),
                          seed = #seed e, komi2 = #komi2 e }, "")

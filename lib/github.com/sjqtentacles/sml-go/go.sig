@@ -1,7 +1,9 @@
 (* go.sig
 
    A pure Standard ML engine for the game of Go under the Tromp-Taylor rules
-   (https://tromp.github.io/go.html):
+   (https://tromp.github.io/go.html) with one difference: suicide is illegal.
+   (Tromp-Taylor removes the mover's own libertyless stones, which makes
+   multi-stone suicide a legal move there.)
 
      * area scoring (stones on the board + territory reaching only one colour);
      * suicide is illegal (a move leaving its own group with no liberties,
@@ -28,8 +30,12 @@ sig
 
   (* ---- board (immutable position) ---- *)
   type board
-  val empty     : int -> board                 (* NxN empty board *)
+  exception BadSize       (* size outside 1..25, or board and zobrist differ *)
+  exception OffBoard      (* point outside the board *)
+  val empty     : int -> board                 (* NxN empty board; BadSize *)
   val size      : board -> int
+  val onBoard   : board -> point -> bool
+  (* colorAt, group and liberties raise OffBoard for a point off the board. *)
   val colorAt   : board -> point -> color option   (* NONE = empty point *)
   val stonesOf  : board -> color -> int            (* stone count of a colour *)
   val group     : board -> point -> point list     (* connected same-colour group *)
@@ -37,14 +43,16 @@ sig
 
   (* ---- Zobrist hashing ---- *)
   type zobrist
-  val newZobrist : int -> Word64.word -> zobrist   (* size, seed *)
-  val hashBoard  : zobrist -> board -> Word64.word  (* from-scratch hash *)
+  val newZobrist : int -> Word64.word -> zobrist   (* size, seed; BadSize *)
+  val hashBoard  : zobrist -> board -> Word64.word  (* from-scratch hash;
+                                                       BadSize if sizes differ *)
   val hashXor    : zobrist -> point -> color -> Word64.word -> Word64.word
-                                                    (* XOR one stone in/out *)
+                                                    (* XOR one stone in/out;
+                                                       OffBoard *)
 
   (* ---- game state (board + turn + superko history) ---- *)
   type game
-  val newGame     : int -> Word64.word -> game     (* size, seed *)
+  val newGame     : int -> Word64.word -> game     (* size, seed; BadSize *)
   val board       : game -> board
   val toMove      : game -> color
   val hashOf      : game -> Word64.word            (* hash of current position *)
@@ -77,11 +85,11 @@ sig
   structure Gtp :
   sig
     type engine
-    val init    : int -> Word64.word -> engine      (* boardsize, seed *)
+    val init    : int -> Word64.word -> engine      (* boardsize, seed; BadSize *)
     val board   : engine -> board
     (* Run one command line; returns the GTP-style response (a leading "= " on
        success or "? " on failure) and the updated engine. Supported:
-       boardsize N | clear_board | komi X[.Y] | play COLOR VERTEX |
+       boardsize N (1..25) | clear_board | komi X[.Y] | play COLOR VERTEX |
        genmove COLOR | showboard | final_score. *)
     val command : engine -> string -> string * engine
   end
