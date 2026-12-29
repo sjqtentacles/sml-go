@@ -182,7 +182,8 @@ struct
   (* ---- coordinates / display ---- *)
 
   val letters = "ABCDEFGHJKLMNOPQRSTUVWXYZ"   (* GTP columns skip 'I' *)
-  fun colLetter c = String.sub (letters, c)
+  val maxNamed = String.size letters             (* 25, also GTP's largest board *)
+  fun colLetter c = if c >= maxNamed then raise BadSize else String.sub (letters, c)
   fun letterCol ch =
     let
       val u = Char.toUpper ch
@@ -195,9 +196,9 @@ struct
   fun showVertex _ Pass = "pass"
     | showVertex _ (Play (c, r)) = String.str (colLetter c) ^ Int.toString (r + 1)
 
-  (* Digits only, at most 4 of them (so it fits any int); NONE otherwise. *)
+  (* Digits only, at most 9 of them (so twice it fits any int); NONE otherwise. *)
   fun parseNat s =
-    if s <> "" andalso String.size s <= 4 andalso CharVector.all Char.isDigit s
+    if s <> "" andalso String.size s <= 9 andalso CharVector.all Char.isDigit s
     then Int.fromString s else NONE
 
   fun parseVertex n s =
@@ -235,7 +236,9 @@ struct
   struct
     type engine = { game : game, seed : Word64.word, komi2 : int }
 
-    fun init n seed = { game = newGame n seed, seed = seed, komi2 = 0 }
+    fun init n seed =
+      if n > maxNamed then raise BadSize
+      else { game = newGame n seed, seed = seed, komi2 = 0 }
     fun board (e : engine) = #board (#game e)
 
     fun tokens s =
@@ -256,7 +259,9 @@ struct
       let
         val (sgn, s1) =
           if String.size s > 0 andalso String.sub (s, 0) = #"-"
-          then (~1, String.extract (s, 1, NONE)) else (1, s)
+          then (~1, String.extract (s, 1, NONE))
+          else if String.size s > 0 andalso String.sub (s, 0) = #"+"
+          then (1, String.extract (s, 1, NONE)) else (1, s)
         fun whole w = Option.map (fn v => 2 * v) (parseNat w)
       in
         case String.fields (fn c => c = #".") s1 of
@@ -280,7 +285,7 @@ struct
                  ("boardsize", [nstr]) =>
                    (case parseNat nstr of
                         SOME n =>
-                          (ok ({ game = newGame n (#seed e), seed = #seed e,
+                          (ok ({ game = #game (init n (#seed e)), seed = #seed e,
                                  komi2 = #komi2 e }, "")
                            handle BadSize => err (e, "unacceptable size"))
                       | NONE => err (e, "unacceptable size"))

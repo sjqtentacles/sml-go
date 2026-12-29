@@ -31,11 +31,12 @@ struct
 
   type board = { size : int, cells : int vector }
 
-  exception BadSize     (* board size outside 1..maxSize, or sizes that differ *)
+  exception BadSize     (* board size outside 1..maxSize, too big to print, or sizes that differ *)
   exception OffBoard    (* a point outside the board *)
 
-  (* 25 is GTP's limit: columns are the single letters A..Z without I. *)
-  val maxSize = 25
+  (* the largest n for which 2 * n * n, the Zobrist table's length, fits a
+     32-bit int *)
+  val maxSize = 32767
   fun checkSize n = if n >= 1 andalso n <= maxSize then () else raise BadSize
 
   fun size ({ size = n, ... } : board) = n

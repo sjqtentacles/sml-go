@@ -314,7 +314,8 @@ struct
                  (String.isPrefix "=" r6 andalso String.size r6 > 20)
 
       (* ===================================================================
-         Board sizes: 1..25 (GTP's limit, 25 column letters without I).
+         Board sizes: from 1; display and GTP stop at 25 (GTP's limit, 25
+         column letters without I).
          =================================================================== *)
       val () = section "Board sizes"
       fun badSize f = (ignore (f ()); false) handle G.BadSize => true | _ => false
@@ -328,8 +329,18 @@ struct
              check ("newZobrist " ^ s ^ " raises BadSize")
                (badSize (fn () => G.newZobrist n 0w1))
            end)
-        [~1, 0, 26, 100000]
+        [~1, 0, 32768, 100000]
       val () = checkInt "size 1 accepted" (1, G.size (G.empty 1))
+      val g37 = mv (G.newGame 37 0w1) (B, (36,36))
+      val () = check "a 37x37 game is playable"
+                 (occupied (G.board g37) (36,36)
+                  andalso G.hashOf g37 = G.hashBoard (G.newZobrist 37 0w1) (G.board g37))
+      val () = checkString "a 37x37 board scores" ("B+1369", G.result (G.board g37) 0)
+      val () = check "showBoard on 37x37 raises BadSize"
+                 (badSize (fn () => G.showBoard (G.board g37)))
+      val () = check "showVertex past column Z raises BadSize"
+                 (badSize (fn () => G.showVertex 37 (G.Play (25,0))))
+      val () = check "Gtp.init 26 raises BadSize" (badSize (fn () => G.Gtp.init 26 0w1))
       val () = List.app
         (fn s => checkString ("boardsize " ^ s ^ " refused")
                    ("? unacceptable size", reply e1 ("boardsize " ^ s)))
@@ -363,10 +374,11 @@ struct
         (fn (s, want) => checkString ("komi " ^ s) (want, komi s))
         [ ("7", "= W+7"), ("7.", "= W+7"), ("7.0", "= W+7"), ("7.5", "= W+7.5"),
           (".5", "= W+0.5"), ("-0.5", "= B+0.5"), ("-.5", "= B+0.5"),
-          ("-3", "= B+3"), ("0", "= 0"), ("9999", "= W+9999") ]
+          ("-3", "= B+3"), ("0", "= 0"), ("9999", "= W+9999"),
+          ("+7", "= W+7"), ("+0.5", "= W+0.5"), ("999999999.5", "= W+999999999.5") ]
       val () = List.app
         (fn s => checkString ("komi " ^ s ^ " refused") ("? bad komi", komi s))
-        ["2000000000", "99999999999", "7x.5", "7x", "--5", "~5", "-", ".", "7.25"]
+        ["2000000000", "99999999999", "7x.5", "7x", "--5", "~5", "+-5", "-+5", "+", "-", ".", "7.25"]
 
       (* ===================================================================
          Off-board points. (9,0) on 9x9 has the raw index of (0,1).

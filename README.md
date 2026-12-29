@@ -42,7 +42,7 @@ structure Go : sig
 
   (* board: immutable position *)
   type board
-  exception BadSize                      (* size outside 1..25, or sizes differ *)
+  exception BadSize                      (* unusable size, or sizes differ *)
   exception OffBoard                     (* point outside the board *)
   val empty     : int -> board
   val size      : board -> int
@@ -185,14 +185,14 @@ examples/
   demo.sml     scripted GTP session
 test/
   harness.sml  shared assertion harness
-  test.sml     rules + scoring + Zobrist vectors (127 checks)
+  test.sml     rules + scoring + Zobrist vectors (138 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-127 deterministic checks (`make all-tests`, byte-identical under both compilers):
+138 deterministic checks (`make all-tests`, byte-identical under both compilers):
 
 - **Liberties** — corner (2), edge (3), centre (4) on an empty board.
 - **Captures** — single-stone capture and its liberty bookkeeping; a connected
@@ -215,7 +215,8 @@ tools/polybuild  Poly/ML build wrapper
 - **Coordinates / GTP** — `parseVertex` skips column `I`, rejects off-board
   vertices; the GTP driver accepts/rejects plays and resets on
   `boardsize`/`clear_board`, and rejects bad sizes, vertices and komi values.
-- **Bounds** — sizes outside 1..25 raise `BadSize`; off-board points raise
+- **Bounds** — sizes below 1 raise `BadSize`, and so do sizes above 25 in `showBoard`
+  and `Gtp.init`, which name columns by letter; off-board points raise
   `OffBoard`.
 
 Reference oracles: the Tromp-Taylor rules text, hand-derivation of each

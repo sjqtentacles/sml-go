@@ -30,7 +30,8 @@ sig
 
   (* ---- board (immutable position) ---- *)
   type board
-  exception BadSize       (* size outside 1..25, or board and zobrist differ *)
+  exception BadSize       (* size outside 1..32767, or above 25 where
+                             columns need letters, or sizes that differ *)
   exception OffBoard      (* point outside the board *)
   val empty     : int -> board                 (* NxN empty board; BadSize *)
   val size      : board -> int
@@ -78,6 +79,7 @@ sig
 
   (* ---- coordinates / display ---- *)
   val parseVertex : int -> string -> vertex option  (* "D4"/"pass" for size N *)
+  (* Columns are the 25 letters A..Z without I; both raise BadSize past them. *)
   val showVertex  : int -> vertex -> string
   val showBoard   : board -> string                 (* ASCII diagram *)
 
@@ -85,7 +87,7 @@ sig
   structure Gtp :
   sig
     type engine
-    val init    : int -> Word64.word -> engine      (* boardsize, seed; BadSize *)
+    val init    : int -> Word64.word -> engine      (* boardsize 1..25, seed; BadSize *)
     val board   : engine -> board
     (* Run one command line; returns the GTP-style response (a leading "= " on
        success or "? " on failure) and the updated engine. Supported:
