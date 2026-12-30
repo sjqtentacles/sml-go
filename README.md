@@ -4,7 +4,8 @@
 
 A [Go](https://en.wikipedia.org/wiki/Go_(game)) engine in pure Standard ML,
 implementing the **[Tromp-Taylor rules](https://tromp.github.io/go.html)** — the
-canonical minimalist formal rule set:
+canonical minimalist formal rule set — with one difference: suicide is illegal
+(under Tromp-Taylor a multi-stone suicide is a legal move):
 
 - **Captures & liberties** — placing a stone removes every adjacent enemy group
   that is left with no liberties (flood-fill group / liberty counting).
@@ -41,8 +42,11 @@ structure Go : sig
 
   (* board: immutable position *)
   type board
+  exception BadSize                      (* unusable size, or sizes differ *)
+  exception OffBoard                     (* point outside the board *)
   val empty     : int -> board
   val size      : board -> int
+  val onBoard   : board -> point -> bool
   val colorAt   : board -> point -> color option
   val stonesOf  : board -> color -> int
   val group     : board -> point -> point list
@@ -181,14 +185,14 @@ examples/
   demo.sml     scripted GTP session
 test/
   harness.sml  shared assertion harness
-  test.sml     rules + scoring + Zobrist vectors (57 checks)
+  test.sml     rules + scoring + Zobrist vectors (138 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-57 deterministic checks (`make all-tests`, byte-identical under both compilers):
+138 deterministic checks (`make all-tests`, byte-identical under both compilers):
 
 - **Liberties** — corner (2), edge (3), centre (4) on an empty board.
 - **Captures** — single-stone capture and its liberty bookkeeping; a connected
@@ -210,7 +214,10 @@ tools/polybuild  Poly/ML build wrapper
 - **genmove** — reproducible given the seed; yields a legal on-board move.
 - **Coordinates / GTP** — `parseVertex` skips column `I`, rejects off-board
   vertices; the GTP driver accepts/rejects plays and resets on
-  `boardsize`/`clear_board`.
+  `boardsize`/`clear_board`, and rejects bad sizes, vertices and komi values.
+- **Bounds** — sizes below 1 raise `BadSize`, and so do sizes above 25 in `showBoard`
+  and `Gtp.init`, which name columns by letter; off-board points raise
+  `OffBoard`.
 
 Reference oracles: the Tromp-Taylor rules text, hand-derivation of each
 position (documented inline in `test/test.sml`), and internal-consistency

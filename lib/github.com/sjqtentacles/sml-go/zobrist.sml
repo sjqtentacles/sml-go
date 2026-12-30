@@ -25,6 +25,7 @@ struct
 
   fun make n (seed : Word64.word) : zobrist =
     let
+      val () = GoBoard.checkSize n
       val count = n * n * 2
       val (ws, _) = R.words count (R.seed seed)
     in
@@ -32,19 +33,22 @@ struct
     end
 
   fun entry ({ size = n, table } : zobrist) (p, color) =
-    Vector.sub (table, (GoBoard.idx n p) * 2 + (GoBoard.colorCode color - 1))
+    Vector.sub (table, (GoBoard.checkedIdx n p) * 2 + (GoBoard.colorCode color - 1))
 
   (* XOR one stone's value into/out of a running hash (its own inverse). *)
   fun xorStone (z : zobrist) (p, color) h =
     Word64.xorb (h, entry z (p, color))
 
-  (* From-scratch hash of a whole board: XOR over all occupied points. *)
+  (* From-scratch hash of a whole board: XOR over all occupied points. The
+     table must have been made for the board's size (BadSize otherwise). *)
   fun hash (z as { size = zn, table } : zobrist)
            (b as { size = bn, cells } : GoBoard.board) =
-    Vector.foldli
-      (fn (i, code, acc) =>
-         if code = 0 then acc
-         else Word64.xorb (acc, Vector.sub (table, i * 2 + (code - 1))))
-      (0w0 : Word64.word)
-      cells
+    if zn <> bn then raise GoBoard.BadSize
+    else
+      Vector.foldli
+        (fn (i, code, acc) =>
+           if code = 0 then acc
+           else Word64.xorb (acc, Vector.sub (table, i * 2 + (code - 1))))
+        (0w0 : Word64.word)
+        cells
 end
